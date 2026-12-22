@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-page="share">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https: blob: data:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Maps, data and embed code – WebGIS</title><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="share.css"></head>
+<body>
+<header><a href="./">WebGIS editor</a><nav aria-label="On this page"><a href="#makemaps">Maps</a><a href="#servedata">Data</a><a href="#embed">Embed</a><a href="#api">API</a></nav></header>
+<main>
+<h1>Maps, data and embed code</h1>
+<p class="lead">Everything listed here is public. Anyone with the address can view and download it.</p>
+<section id="makemaps"><h2>Published maps</h2><p>Make a map in the <a href="./">editor</a> and choose Publish &gt; Publish this map. Each map gets its own viewer page.</p><ul class="files" id="maps"><li class="mut">Reading the list…</li></ul><p><a id="managemaps" target="_blank" rel="noopener">Manage or delete maps on GitHub</a></p></section>
+<section id="servedata"><h2>Published data</h2><p>A published layer has a fixed address with GeoJSON. Use it in QGIS, in other web maps, or combine it with open geodata in the editor. Maps that stay linked to it follow every update.</p><ul class="files" id="data"><li class="mut">Reading the list…</li></ul><p><a id="managedata" target="_blank" rel="noopener">Manage or delete data on GitHub</a></p></section>
+<section id="embed"><h2>Put a map on your website</h2><p>Choose the options and paste the code into your page. No programming needed.</p><div class="split"><div id="conf"></div><div id="preview"></div></div></section>
+<section id="api"><h2>Control the map with the API</h2><p>Use this when your own page has to steer the map, for example from a list or a form.</p>
+<pre data-base>&lt;div id="kaart"&gt;&lt;/div&gt;
+&lt;script src="BASE/widget.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  WebGIS.open('#kaart', {map: 'landsmeer', height: 480}).then(async map =&gt; {
+    await map.goTo({address: 'Raadhuisstraat 1, Landsmeer', scale: 1000});
+    await map.addMarker({x: 122990, y: 493890, label: 'Hier'});
+    map.on('feature', f =&gt; console.log(f.layer, f.properties));
+  });
+&lt;/script&gt;</pre>
+<table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>goTo({lon, lat, scale})</code></td><td>Moves the map. Also takes <code>x, y</code> in RD, or <code>address</code>.</td></tr>
+<tr><td><code>addMarker({lon, lat, label})</code></td><td>Places a marker. Takes the same kinds of position.</td></tr>
+<tr><td><code>clearMarkers()</code></td><td>Removes all markers.</td></tr>
+<tr><td><code>showLayer(name, true)</code></td><td>Shows a layer, or hides it with <code>false</code>.</td></tr>
+<tr><td><code>filter(layer, expression)</code></td><td>Shows only matching features, for example <code>"status" = 'open'</code>. Returns how many match. An empty text shows all.</td></tr>
+<tr><td><code>zoomTo(layer, expression)</code></td><td>Zooms to matching features and returns how many there are.</td></tr>
+<tr><td><code>getLayers()</code>, <code>getView()</code></td><td>Return the layers, or the current position and scale.</td></tr>
+<tr><td><code>reset()</code></td><td>Returns to the start view.</td></tr>
+<tr><td><code>on('click', fn)</code></td><td>Runs when the map is clicked, with the position in WGS 84 and RD.</td></tr>
+<tr><td><code>on('feature', fn)</code></td><td>Runs when a feature is clicked, with its layer and properties.</td></tr></tbody></table>
+<p>A map also takes its settings from its address:</p><pre data-base>BASE/viewer.html?map=landsmeer&amp;address=Landsmeer&amp;scale=5000&amp;legend=0</pre>
+<p>Data can be read directly by any program:</p><pre data-base>BASE/data/name.geojson</pre></section>
+</main><div id="toasts"></div><script type="module" src="share.js"></script></body></html>

@@ -10,6 +10,12 @@ An online GIS in the browser, in the style of QGIS: https://landsmeer.github.io/
 
 The map runs in RD New (EPSG:28992) by default.
 
+## Publishing maps and data
+- **Publish > Publish this map** makes a file for the `maps` folder. The map then has its own page: `viewer.html?map=name`.
+- **Publish > Publish layer as data** makes a file for the `data` folder. It is then served as GeoJSON at `data/name.geojson`, for QGIS and other maps.
+- `share.html` lists everything that is published, makes embed code for websites and explains the API.
+- Files in `maps` and `data` are public. Deleting a file here takes it offline, but it stays visible in the history of this repository.
+
 ## Privacy
 Opened files are processed in the browser and are not uploaded. The current project is kept in that browser only, without encryption, until you choose Project > New project or 7 days pass without changes. Background maps, web layers and place search send the requested area or search text to the service concerned (such as PDOK). Unknown EPSG codes are looked up at epsg.io.
 
