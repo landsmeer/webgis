@@ -1,0 +1,8 @@
+import {build} from 'esbuild'; import fs from 'fs';
+const src = fs.readdirSync('src').filter(f => f.endsWith('.js') && f !== 'icons.js').map(f => fs.readFileSync('src/' + f, 'utf8')).join('\n'), html = fs.readFileSync('src/index.html', 'utf8'), dir = 'node_modules/lucide-static/icons/';
+const all = new Set(fs.readdirSync(dir).map(f => f.slice(0, -4))), used = new Set([...src.matchAll(/'([a-z][a-z0-9-]*)'/g)].map(m => m[1]).filter(n => all.has(n))), svg = n => fs.readFileSync(dir + n + '.svg', 'utf8').replace(/<!--.*?-->/s, '').replace(/class="[^"]*"/, '').replace(/\s+/g, ' ').trim();
+fs.writeFileSync('src/icons.js', '/* Generated from Lucide (ISC licence) by build.mjs */\nexport const ICONS = ' + JSON.stringify(Object.fromEntries([...used].sort().map(n => [n, svg(n)])), null, 1) + ';\n');
+fs.rmSync('dist', {recursive: true, force: true}); fs.mkdirSync('dist');
+await build({entryPoints: {app: 'src/main.js'}, bundle: true, splitting: true, format: 'esm', minify: true, outdir: 'dist', target: 'es2022', chunkNames: 'part-[hash]', external: ['fs', 'path', 'crypto', 'node:*'], legalComments: 'none', logLevel: 'warning'});
+fs.writeFileSync('dist/index.html', html.replace(/%([a-z0-9-]+)%/g, (_, n) => svg(n))); fs.copyFileSync('src/app.css', 'dist/app.css'); fs.copyFileSync('src/favicon.svg', 'dist/favicon.svg');
+const F = 'node_modules/@fontsource-variable/archivo/files/archivo-latin'; fs.copyFileSync(F + '-wdth-normal.woff2', 'dist/archivo.woff2'); fs.copyFileSync(F + '-ext-wdth-normal.woff2', 'dist/archivo-ext.woff2'); fs.copyFileSync('node_modules/sql.js/dist/sql-wasm-browser.wasm', 'dist/sql-wasm.wasm');

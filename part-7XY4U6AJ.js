@@ -1,0 +1,1 @@
+import{a as o}from"./part-B6GFXXCP.js";import{a as e}from"./part-G7UASRGX.js";import"./part-AYHZPDM5.js";var r=class extends e{decodeBlock(t){return o(new Uint8Array(t)).buffer}};export{r as default};
