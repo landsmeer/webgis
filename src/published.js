@@ -10,6 +10,13 @@ export const viewerUrl = id => BASE + 'viewer.html?map=' + id;
 export const uploadUrl = kind => `https://github.com/${REPO.owner}/${REPO.repo}/upload/main/${DIR[kind]}`;
 export const manageUrl = kind => `https://github.com/${REPO.owner}/${REPO.repo}/tree/main/${DIR[kind]}`;
 export const pretty = id => (s => s[0].toUpperCase() + s.slice(1))(id.replace(/-/g, ' '));
+/** Published data as a ready-made map: the layer in its own style on a grey background. */
+export async function dataAsMap(id) {
+  const fc = await load('data', id), m = fc.webgis || {};
+  return {webgis: 1, name: String(m.name || pretty(id)), crs: 'EPSG:28992', fitLayers: true, tools: {search: true, legend: true, popup: true, measure: true}, layers: [
+    {kind: 'vector', name: String(m.name || pretty(id)), visible: true, opacity: 1, dataId: id, style: m.style},
+    {kind: 'tile', name: 'Achtergrondkaart', visible: true, opacity: 1, basemap: true, def: {type: 'pdok', layer: 'grijs'}}]};
+}
 /** What is published right now, read from the public repository. */
 export async function list(kind) {
   const r = await fetch(`https://api.github.com/repos/${REPO.owner}/${REPO.repo}/contents/${DIR[kind]}`);

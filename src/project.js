@@ -13,7 +13,7 @@ export function serialize() {
   return {webgis: 1, name: state.name, crs: state.crs, center: v.getCenter(), resolution: v.getResolution(), layers: state.layers.filter(l => l.kind !== 'raster').map(l => ({kind: l.kind, name: l.name, visible: l.visible, opacity: l.opacity, basemap: !!l.basemap, def: l.def, ...(l.kind === 'vector' ? {geom: l.geom, fields: l.fields, style: l.style, filter: l.filter, srcCRS: l.srcCRS, dataId: l.dataId, dataDirty: l.dataDirty, data: gj.writeFeaturesObject(ordered(l), {decimals: getProj(state.crs).getUnits() === 'degrees' ? 9 : 4})} : {})}))};
 }
 /** Styles from a project file end up in CSS, so only plain colours and numbers pass. */
-function safeStyle(x) {
+export function safeStyle(x) {
   const s = JSON.parse(JSON.stringify(x || {})), d = newStyle(), col = (v, f) => /^#[0-9a-f]{6}$/i.test(v) ? v : f, num = (v, f) => Number.isFinite(v) ? v : f;
   const o = {...d, ...s, color: col(s.color, d.color), stroke: col(s.stroke, d.stroke)};
   for (const k of ['width', 'lineWidth', 'fill', 'size', 'n']) o[k] = num(s[k], d[k]);

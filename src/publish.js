@@ -2,7 +2,7 @@ import {h, dialog, field, select, toast, confirmBox} from './ui.js';
 import {state, map, LL, getProj, removeLayer} from './core.js';
 import {addVector, ordered, shown} from './vector.js';
 import {toGeoJSON, download} from './io.js';
-import {loadProject} from './project.js';
+import {loadProject, safeStyle} from './project.js';
 import {slug, validId, uploadUrl, viewerUrl, fileUrl, list, load, pretty} from './published.js';
 import {publishFile} from './github.js';
 import {scan} from './scan.js';
@@ -22,19 +22,25 @@ function fieldPicker(l, all, before = new Set()) {
 const consent = () => chk('I checked that everyone may see this information', false);
 const needConsent = c => { if (!c.box.checked) throw new Error('Confirm that the information may be public.'); };
 const strip = (fc, keep) => { fc.features.forEach(f => { const p = f.properties || {}; f.properties = Object.fromEntries(keep.map(k => [k.name, p[k.name] ?? null])); }); return fc; };
+/** The style without traces of fields or values that are not published. */
+function publicStyle(l, fs) {
+  const s = JSON.parse(JSON.stringify(l.style)); if (!s.label.on) s.label.field = '';
+  if (s.mode === 'single') { s.field = ''; s.classes = []; } else if (s.mode === 'cat') { const have = new Set(fs.map(f => String(f.get(s.field)))); s.classes = s.classes.filter(c => c.other || have.has(c.value)).map(({n, ...c}) => c); }
+  return s;
+}
 const checkId = i => { if (!validId(i.value)) throw new Error('Use small letters, digits and hyphens for the web name.'); return i.value; };
 function save(kind, id, obj) { const s = JSON.stringify(obj), b = new Blob([s]); if (b.size > MAXB) throw new Error(`This is ${Math.round(b.size / 1e6)} MB. GitHub accepts files up to 25 MB, so publish fewer features or simplify them first.`); return {id, text: s}; }
 /** Fields that look personal need a second, separate yes. */
 const riskOk = list => !list.length || confirmBox('Possible personal data', `The check found: ${list.join('; ')}. Everyone will be able to download this. Publish it anyway?`, 'Publish anyway');
 async function deliver(kind, {id, text}) {
-  const file = id + (kind === 'map' ? '.json' : '.geojson'), url = kind === 'map' ? viewerUrl(id) : fileUrl('data', id), r = isPrivate ? 'manual' : await publishFile(kind, id, text);
+  const file = id + (kind === 'map' ? '.json' : '.geojson'), url = viewerUrl(id), raw = fileUrl('data', id), r = isPrivate ? 'manual' : await publishFile(kind, id, text);
   if (!r) return toast('Nothing was published.'); if (r === 'manual') { download(new Blob([text]), file); return step2(kind, id); }
-  const cp = h('button', {type: 'button', onclick: () => navigator.clipboard.writeText(url).then(() => { cp.textContent = 'Copied'; })}, 'Copy address');
-  return dialog(r.online ? 'Published' : 'Uploaded', [h('p', {}, r.online ? 'It is online at this address:' : 'The upload worked, but GitHub is slow today. It should appear at this address soon:'), h('input', {type: 'text', readonly: true, value: url, 'aria-label': 'Web address', onfocus: e => e.target.select()}), h('div', {class: 'acts'}, h('a', {class: 'btnlink', href: url, target: '_blank', rel: 'noopener'}, kind === 'map' ? 'Open the map' : 'Open the data'), cp), h('p', {class: 'mut'}, kind === 'map' ? 'For website code, choose Publish > Maps, data and embed code.' : 'Use this address in QGIS (Add vector layer, protocol HTTP), or in this site with Publish > Add published data.')], {wide: true});
+  const cp = h('button', {type: 'button', onclick: () => navigator.clipboard.writeText(url).then(() => { cp.textContent = 'Copied'; })}, 'Copy address'), cr = h('button', {type: 'button', onclick: () => navigator.clipboard.writeText(raw).then(() => { cr.textContent = 'Copied'; })}, 'Copy data address for QGIS');
+  return dialog(r.online ? 'Published' : 'Uploaded', [h('p', {}, r.online ? 'It is online at this address:' : 'The upload worked, but GitHub is slow today. It should appear at this address soon:'), h('input', {type: 'text', readonly: true, value: url, 'aria-label': 'Web address', onfocus: e => e.target.select()}), h('div', {class: 'acts'}, h('a', {class: 'btnlink', href: url, target: '_blank', rel: 'noopener'}, 'Open the map'), cp, kind === 'data' ? cr : null), h('p', {class: 'mut'}, kind === 'map' ? 'For website code, choose Publish > Maps, data and embed code.' : 'The data address is for QGIS (Add vector layer, protocol HTTP) and other programs. In a browser it only shows code.')], {wide: true});
 }
 function step2(kind, id) {
-  const url = kind === 'map' ? viewerUrl(id) : fileUrl('data', id), file = id + (kind === 'map' ? '.json' : '.geojson');
-  return dialog('Put the file online', [h('ol', {class: 'steps'}, h('li', {}, `The file ${file} is now in your downloads. If your browser changed the name, for example to “${id} (1)”, change it back.`), h('li', {}, 'Open the upload page, drag the file onto it and choose Commit changes.'), h('li', {}, 'After a minute or two it is online at this address:')), h('a', {class: 'btnlink', href: uploadUrl(kind), target: '_blank', rel: 'noopener'}, 'Open the upload page'), h('input', {type: 'text', readonly: true, value: url, 'aria-label': 'Web address', onfocus: e => e.target.select()}), h('p', {class: 'mut'}, kind === 'map' ? 'To put the map on a website, choose Publish > Maps, data and embed code.' : 'Use this address in QGIS (Add vector layer, protocol HTTP) or any web map. In this site, choose Publish > Add published data.')], {wide: true});
+  const url = viewerUrl(id), file = id + (kind === 'map' ? '.json' : '.geojson');
+  return dialog('Put the file online', [h('ol', {class: 'steps'}, h('li', {}, `The file ${file} is now in your downloads. If your browser changed the name, for example to “${id} (1)”, change it back.`), h('li', {}, 'Open the upload page, drag the file onto it and choose Commit changes.'), h('li', {}, 'After a minute or two it is online at this address:')), h('a', {class: 'btnlink', href: uploadUrl(kind), target: '_blank', rel: 'noopener'}, 'Open the upload page'), h('input', {type: 'text', readonly: true, value: url, 'aria-label': 'Web address', onfocus: e => e.target.select()}), h('p', {class: 'mut'}, kind === 'map' ? 'To put the map on a website, choose Publish > Maps, data and embed code.' : `For QGIS (Add vector layer, protocol HTTP), use ${fileUrl('data', id)}`)], {wide: true});
 }
 export async function publishMap() {
   const ls = state.layers; if (!ls.length) return toast('Add a layer first.');
@@ -52,7 +58,7 @@ export async function publishMap() {
       const o = {kind: l.kind, name: l.name, visible: true, opacity: l.opacity, basemap: !!l.basemap, def: l.def}; if (l.kind !== 'vector') return o;
       const fields = p.get(), linked = link?.box.checked;
       // filtered-out features are left out of the file altogether, they are not just hidden
-      return {...o, geom: l.geom, fields, style: l.style, srcCRS: l.srcCRS, ...(linked ? {dataId: l.dataId, filter: l.filter} : {filter: '', data: strip(gj.writeFeaturesObject(shown(l), {decimals: dec}), fields)})};
+      return {...o, geom: l.geom, fields, style: publicStyle(l, shown(l)), srcCRS: l.srcCRS, ...(linked ? {dataId: l.dataId, filter: l.filter} : {filter: '', data: strip(gj.writeFeaturesObject(shown(l), {decimals: dec}), fields)})};
     })});
   }});
   if (res && await riskOk(risks)) await deliver('map', res);
@@ -60,7 +66,7 @@ export async function publishMap() {
 export async function publishData(l) {
   if (l?.kind !== 'vector' || l.geom === 'none') return toast('Choose a vector layer in the Layers panel first.');
   const n = h('input', {type: 'text', value: l.dataId || slug(l.name)}), p = fieldPicker(l, false, remembered(n.value)), ok = consent(); p.el.open = true; const fs = shown(l);
-  const res = await dialog(`Publish data, ${l.name}`, [h('p', {class: 'warn'}, 'Published data can be seen and downloaded by everyone.'), field('Web name', n, 'Use the same name again to update data that is already online.'), h('p', {}, `${fs.length} features${l.filter ? ', only those that match the filter' : ''}, as GeoJSON in WGS 84.`), p.el, ok], {ok: 'Publish data', wide: true, run: () => { const id = checkId(n); needConsent(ok); if (!fs.length) throw new Error('This layer has no features.'); return save('data', id, strip(toGeoJSON(l, fs, LL), p.get())); }});
+  const res = await dialog(`Publish data, ${l.name}`, [h('p', {class: 'warn'}, 'Published data can be seen and downloaded by everyone.'), field('Web name', n, 'Use the same name again to update data that is already online.'), h('p', {}, `${fs.length} features${l.filter ? ', only those that match the filter' : ''}, as GeoJSON in WGS 84.`), p.el, ok], {ok: 'Publish data', wide: true, run: () => { const id = checkId(n); needConsent(ok); if (!fs.length) throw new Error('This layer has no features.'); return save('data', id, {...strip(toGeoJSON(l, fs, LL), p.get()), webgis: {name: l.name, style: publicStyle(l, fs)}}); }});
   if (res && await riskOk(p.risky())) { try { localStorage.setItem(MEM + res.id, JSON.stringify(p.get().map(f => f.name))); } catch (e) { /* only a convenience */ } await deliver('data', res); }
 }
 export async function pickPublished(kind) {
@@ -68,7 +74,7 @@ export async function pickPublished(kind) {
   try { const ls = await list(kind); box.replaceChildren(ls.length ? h('ul', {}, ls.map(f => h('li', {}, h('span', {}, pretty(f.id), h('small', {}, `${f.id}, ${Math.max(1, Math.round(f.size / 1000))} kB`)), h('button', {type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { if (kind === 'data') { await addPublished(f.id); b.textContent = 'Added'; } else { box.dlg.close(); await openPublished(f.id); } } catch (x) { toast(x.message, 'error'); } b.disabled = false; }}, kind === 'map' ? 'Open' : 'Add')))) : h('p', {}, kind === 'map' ? 'No maps have been published yet. Choose Publish > Publish this map.' : 'No data has been published yet. Choose Publish > Publish layer as data.')); } catch (e) { box.replaceChildren(h('p', {class: 'err'}, e.message)); }
   return p;
 }
-export async function addPublished(id) { const fc = await load('data', id); return addVector(pretty(id), new GeoJSON().readFeatures(fc), {crs: LL, extra: {dataId: id}}); }
+export async function addPublished(id) { const fc = await load('data', id); return addVector(fc.webgis?.name ? String(fc.webgis.name) : pretty(id), new GeoJSON().readFeatures(fc), {crs: LL, extra: {dataId: id}, style: fc.webgis?.style ? safeStyle(fc.webgis.style) : undefined}); }
 export async function openPublished(id) {
   const o = await load('map', id);
   if (state.layers.some(l => !l.basemap) && !await confirmBox('Open published map', 'This replaces the current project. Save it to a file first if you want to keep it.', 'Open map')) return;

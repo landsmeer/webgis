@@ -7,7 +7,7 @@ import {Style, Fill, Stroke, Circle, Text} from 'ol/style.js';
 import {map, state, on, emit, bindView, scaleToRes, getScale, transform, RD, LL, fmtCoord, measure, fmtLen, fmtArea} from './core.js';
 import {$, h, icon, toast} from './ui.js';
 import {loadProject} from './project.js';
-import {load, validId} from './published.js';
+import {load, validId, dataAsMap} from './published.js';
 import {searchPlace} from './services.js';
 import {setTool, highlight, clearMeasure} from './tools.js';
 import {restyle, setFilter, zoomTo, shown} from './vector.js';
@@ -58,7 +58,7 @@ on('identify', async ({hits, coord}) => {
   const ll = transform(coord, state.crs, LL), rd = transform(coord, state.crs, RD), my = ++seq; say('click', {lon: ll[0], lat: ll[1], x: rd[0], y: rd[1]});
   if (hits.length) say('feature', {layer: hits[0].rec.name, properties: Object.fromEntries(hits[0].rec.fields.map(f => [f.name, hits[0].f.get(f.name) ?? null]))});
   if (doc.tools?.popup === false) return; const body = $('#popbody'); body.replaceChildren(); closePop();
-  for (const {rec, f} of hits.slice(0, 10)) { const m = measure(f.getGeometry()); body.append(h('section', {}, h('h2', {}, rec.name), table([...rec.fields.map(x => [x.name, f.get(x.name)]), ...(m.area ? [[T.area, fmtArea(m.area)]] : m.length ? [[T.length, fmtLen(m.length)]] : [])]))); }
+  for (const {rec, f} of hits.slice(0, 10)) { const m = measure(f.getGeometry()); body.append(h('section', {}, h('h2', {}, rec.name), table([...rec.fields.map(x => [x.name, f.get(x.name)]).filter(([, v]) => v !== null && v !== undefined && v !== ''), ...(m.area ? [[T.area, fmtArea(m.area)]] : m.length ? [[T.length, fmtLen(m.length)]] : [])]))); }
   if (hits.length) { $('#pop').hidden = false; highlight(hits[0].f.getGeometry()); }
   for (const l of state.layers.filter(l => l.kind === 'wms' && l.visible)) { const u = l.ol.getSource().getFeatureInfoUrl(coord, map.getView().getResolution(), state.crs, {INFO_FORMAT: 'application/json', FEATURE_COUNT: 5}); if (u) fetch(u).then(r => r.json()).then(j => { if (my !== seq || !j.features?.length) return; j.features.forEach(f => body.append(h('section', {}, h('h2', {}, l.name), table(Object.entries(f.properties || {}))))); $('#pop').hidden = false; }).catch(() => {}); }
 });
@@ -72,9 +72,9 @@ function search() {
 (async () => {
   map.setTarget('map'); bindView(); new ResizeObserver(() => map.updateSize()).observe($('#map')); setTool('pan');
   const id = q.get('map'); if (!validId(id)) return fail(T.noMap);
-  try { doc = await load('map', id); if (!doc.webgis) throw new Error(); } catch (e) { return fail(T.missing); }
+  try { doc = await load('map', id).catch(() => dataAsMap(id)); if (!doc.webgis) throw new Error(); } catch (e) { return fail(T.missing); }
   if (!q.get('lang') && doc.lang === 'en') T = EN; document.documentElement.lang = T === EN ? 'en' : 'nl';
-  await loadProject(doc); map.updateSize(); goHome(); const tl = doc.tools || {};
+  await loadProject(doc); map.updateSize(); if (doc.fitLayers) { const l = state.layers.find(l => l.kind === 'vector'), e = l?.src.getExtent(); if (e?.every(Number.isFinite)) { const p = Math.max(e[2] - e[0], e[3] - e[1], 100) * .06; doc.extent = [e[0] - p, e[1] - p, e[2] + p, e[3] + p]; } } goHome(); const tl = doc.tools || {};
   document.title = doc.name; $('#vtitle').textContent = doc.name; $('#vdesc').textContent = doc.description || ''; $('#vhead').hidden = off('title');
   $('#vsearch').hidden = tl.search === false || off('search'); search();
   $('#vlayers').hidden = tl.legend === false || off('legend'); $('#vlayers summary').textContent = T.layers; if (innerWidth > 700) $('#vlayers').open = true; legend(); on('layers', legend);
