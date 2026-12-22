@@ -12,9 +12,10 @@ import GeoJSON from 'ol/format/GeoJSON.js';
 const MAXB = 25e6;
 const chk = (label, checked, attrs = {}) => { const c = h('input', {type: 'checkbox', checked, ...attrs}); const l = h('label', {class: 'chk'}, c, label); l.box = c; return l; };
 /** Pick the fields that go public. Nothing is ticked by default, except what the style needs. */
-function fieldPicker(l, all) {
+const MEM = 'webgis-fields-', remembered = id => { try { return new Set(JSON.parse(localStorage.getItem(MEM + id)) || []); } catch (e) { return new Set(); } };
+function fieldPicker(l, all, before = new Set()) {
   const fs = shown(l), risk = new Map(l.fields.map(f => [f.name, scan(fs, f)]));
-  const need = new Set([l.style.mode !== 'single' && l.style.field, l.style.label.on && l.style.label.field].filter(Boolean)), items = l.fields.map(f => { const w = risk.get(f.name), c = chk(h('span', {}, f.name + (need.has(f.name) ? ' (used by the style)' : ''), w.length ? h('b', {class: 'risk'}, w.join(', ')) : null), all || need.has(f.name), {disabled: need.has(f.name)}); c.f = f; return c; });
+  const need = new Set([l.style.mode !== 'single' && l.style.field, l.style.label.on && l.style.label.field].filter(Boolean)), items = l.fields.map(f => { const w = risk.get(f.name), c = chk(h('span', {}, f.name + (need.has(f.name) ? ' (used by the style)' : ''), w.length ? h('b', {class: 'risk'}, w.join(', ')) : null), all || need.has(f.name) || (before.has(f.name) && !w.length), {disabled: need.has(f.name)}); c.f = f; return c; });
   const el = h('details', {class: 'pick'}, h('summary', {}, 'Fields that become public'), h('button', {type: 'button', onclick: () => { const on = items.some(i => !i.box.checked && !risk.get(i.f.name).length); items.forEach(i => { if (!i.box.disabled) i.box.checked = on && !risk.get(i.f.name).length; }); }}, 'All or none'), items);
   return {el, risky: () => items.filter(i => i.box.checked && risk.get(i.f.name).length).map(i => `${i.f.name} ${risk.get(i.f.name).join(', ')}`), get: () => l.fields.filter((f, i) => items[i].box.checked)};
 }
@@ -58,9 +59,9 @@ export async function publishMap() {
 }
 export async function publishData(l) {
   if (l?.kind !== 'vector' || l.geom === 'none') return toast('Choose a vector layer in the Layers panel first.');
-  const n = h('input', {type: 'text', value: l.dataId || slug(l.name)}), p = fieldPicker(l), ok = consent(); p.el.open = true; const fs = shown(l);
+  const n = h('input', {type: 'text', value: l.dataId || slug(l.name)}), p = fieldPicker(l, false, remembered(n.value)), ok = consent(); p.el.open = true; const fs = shown(l);
   const res = await dialog(`Publish data, ${l.name}`, [h('p', {class: 'warn'}, 'Published data can be seen and downloaded by everyone.'), field('Web name', n, 'Use the same name again to update data that is already online.'), h('p', {}, `${fs.length} features${l.filter ? ', only those that match the filter' : ''}, as GeoJSON in WGS 84.`), p.el, ok], {ok: 'Publish data', wide: true, run: () => { const id = checkId(n); needConsent(ok); if (!fs.length) throw new Error('This layer has no features.'); return save('data', id, strip(toGeoJSON(l, fs, LL), p.get())); }});
-  if (res && await riskOk(p.risky())) await deliver('data', res);
+  if (res && await riskOk(p.risky())) { try { localStorage.setItem(MEM + res.id, JSON.stringify(p.get().map(f => f.name))); } catch (e) { /* only a convenience */ } await deliver('data', res); }
 }
 export async function pickPublished(kind) {
   const box = h('div', {class: 'found'}, h('p', {class: 'mut'}, 'Reading the list…')), body = [box], title = kind === 'map' ? 'Open a published map' : 'Add published data', p = dialog(title, body, {wide: true, cancel: 'Close'});
