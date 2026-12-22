@@ -5,18 +5,14 @@ import {RAMPS, rampColor} from './style.js';
 import {highlight, toggleEdit, setValues, deleteFeatures} from './tools.js';
 import {FUNCTIONS, compile} from './expr.js';
 import {TOOLS} from './geoproc.meta.js';
+import {swatch} from './swatch.js';
+import {publishData} from './publish.js';
 import {openTable} from './table.js';
 import {discover, addService, setBasemap, BASEMAPS, OVERLAYS, FEATURES, loadWFS} from './services.js';
 
 /* ---------- layer list ---------- */
 const collapsed = new Set(); let dragId = null;
 const GEOMIC = {point: 'circle-dot', line: 'spline', polygon: 'pentagon', mixed: 'layers', none: 'table-2'};
-export function swatch(rec, color) {
-  const s = rec.style, c = color || s.color, g = rec.geom;
-  if (g === 'line') return h('i', {class: 'sw line', style: `background:${c};height:${Math.min(s.lineWidth, 6)}px`});
-  if (g === 'point') return h('i', {class: 'sw pt', style: `background:${c};box-shadow:0 0 0 1px ${s.stroke}`});
-  return h('i', {class: 'sw', style: `border-color:${s.width ? s.stroke : 'transparent'}`}, h('b', {style: `background:${c};opacity:${Math.max(s.fill, .1)}`}));
-}
 export function renderLayers() {
   const box = $('#layerlist'), focus = document.activeElement?.closest?.('[data-id]')?.dataset.id; box.replaceChildren();
   $('#layerhint').hidden = state.layers.some(l => !l.basemap);
@@ -44,7 +40,7 @@ export function zoomLayer(l) { if (l.kind === 'vector') { if (!l.src.getFeatures
 export function layerMenu(l) {
   const v = l.kind === 'vector', i = state.layers.indexOf(l);
   return [!(l.kind === 'tile' || l.kind === 'wms') && l.geom !== 'none' && {label: 'Zoom to layer', icon: 'scan', run: () => zoomLayer(l)}, v && {label: 'Open attribute table', icon: 'table-2', key: 'F6', run: () => openTable(l)}, v && l.geom !== 'none' && {label: 'Style and labels', icon: 'palette', run: () => openStyle(l)}, !v && {label: 'Transparency', icon: 'sliders-horizontal', run: () => openStyle(l)},
-    v && l.geom !== 'none' && {label: state.editing === l.id ? 'Stop editing' : 'Edit this layer', icon: 'pencil', run: () => { if (state.editing && state.editing !== l.id) toggleEdit(); toggleEdit(l); }}, v && {label: l.filter ? 'Change filter' : 'Filter', icon: 'filter', run: () => filterDialog(l)}, v && {label: 'Export', icon: 'download', run: () => exportDialog(l)},
+    v && l.geom !== 'none' && {label: state.editing === l.id ? 'Stop editing' : 'Edit this layer', icon: 'pencil', run: () => { if (state.editing && state.editing !== l.id) toggleEdit(); toggleEdit(l); }}, v && {label: l.filter ? 'Change filter' : 'Filter', icon: 'filter', run: () => filterDialog(l)}, v && {label: 'Export', icon: 'download', run: () => exportDialog(l)}, v && l.geom !== 'none' && {label: 'Publish as data', icon: 'share-2', run: () => publishData(l)},
     '-', {label: 'Rename', icon: 'pencil', run: async () => { const n = await prompt1('Rename layer', 'Name', l.name, 'Rename'); if (n) { l.name = n; emit('layers'); emit('dirty'); emit('active'); } }}, v && {label: 'Duplicate', icon: 'copy', run: () => duplicate(l, ordered(l), l.name + ' copy')}, {label: 'Move up', icon: 'arrow-up', disabled: i === 0, run: () => shift(l, -1)}, {label: 'Move down', icon: 'arrow-down', disabled: i === state.layers.length - 1, run: () => shift(l, 1)},
     '-', {label: 'Remove layer', icon: 'trash-2', danger: true, run: async () => { if (!v || await confirmBox('Remove layer', `Remove “${l.name}” from this project? The original file on your computer stays as it is, but changes you made here and did not export are lost.`, 'Remove layer')) removeLayer(l); }}];
 }

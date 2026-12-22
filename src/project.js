@@ -3,13 +3,14 @@ import {state, map, emit, removeLayer, addLayer, setProjectCRS, getScale, scaleT
 import {addVector, ordered} from './vector.js';
 import {addService, BASEMAPS} from './services.js';
 import {download, safe} from './io.js';
+import {load} from './published.js';
 import {h, dialog, field, select, toast, confirmBox, progress} from './ui.js';
 import {isPrivate} from './private.js';
 import {newStyle} from './style.js';
 const gj = new GeoJSON();
 export function serialize() {
   const v = map.getView();
-  return {webgis: 1, name: state.name, crs: state.crs, center: v.getCenter(), resolution: v.getResolution(), layers: state.layers.filter(l => l.kind !== 'raster').map(l => ({kind: l.kind, name: l.name, visible: l.visible, opacity: l.opacity, basemap: !!l.basemap, def: l.def, ...(l.kind === 'vector' ? {geom: l.geom, fields: l.fields, style: l.style, filter: l.filter, srcCRS: l.srcCRS, data: gj.writeFeaturesObject(ordered(l), {decimals: getProj(state.crs).getUnits() === 'degrees' ? 9 : 4})} : {})}))};
+  return {webgis: 1, name: state.name, crs: state.crs, center: v.getCenter(), resolution: v.getResolution(), layers: state.layers.filter(l => l.kind !== 'raster').map(l => ({kind: l.kind, name: l.name, visible: l.visible, opacity: l.opacity, basemap: !!l.basemap, def: l.def, ...(l.kind === 'vector' ? {geom: l.geom, fields: l.fields, style: l.style, filter: l.filter, srcCRS: l.srcCRS, dataId: l.dataId, dataDirty: l.dataDirty, data: gj.writeFeaturesObject(ordered(l), {decimals: getProj(state.crs).getUnits() === 'degrees' ? 9 : 4})} : {})}))};
 }
 /** Styles from a project file end up in CSS, so only plain colours and numbers pass. */
 function safeStyle(x) {
@@ -23,7 +24,7 @@ export async function loadProject(o) {
   [...state.layers].forEach(removeLayer); if (getProj(o.crs)) setProjectCRS(o.crs); state.name = String(o.name || 'Untitled project'); const bad = [];
   for (const l of o.layers || []) {
     try {
-      if (l.kind === 'vector') { const r = await addVector(l.name, gj.readFeatures(l.data), {crs: o.crs, geom: l.geom, fields: l.fields, style: safeStyle(l.style), zoom: false, extra: {filter: l.filter || '', visible: l.visible, opacity: l.opacity}, opts: {top: false, activate: false}}); r.srcCRS = l.srcCRS || o.crs; } else await addService(l.def, {basemap: l.basemap, visible: l.visible, opacity: l.opacity, opts: {top: false, activate: false}}).then(r => { r.name = l.name; });
+      if (l.kind === 'vector') { const live = l.dataId && !l.data, r = await addVector(l.name, gj.readFeatures(live ? await load('data', l.dataId) : l.data), {crs: live ? LL : o.crs, geom: l.geom, fields: l.fields, style: safeStyle(l.style), zoom: false, extra: {filter: l.filter || '', dataId: l.dataId, dataDirty: l.dataDirty, visible: l.visible, opacity: l.opacity}, opts: {top: false, activate: false}}); r.srcCRS = l.srcCRS || o.crs; } else await addService(l.def, {basemap: l.basemap, visible: l.visible, opacity: l.opacity, opts: {top: false, activate: false}}).then(r => { r.name = l.name; });
     } catch (e) { console.error(e); bad.push(l.name); }
   }
   if (o.center && isFinite(o.resolution)) { map.getView().setCenter(o.center); map.getView().setResolution(o.resolution); }

@@ -1,3 +1,4 @@
+import './noframe.js';
 import {isPrivate, setPrivate} from './private.js';
 import {map, state, on, emit, active, byId, bindView, getScale, scaleToRes, setProjectCRS, zoomExtent, transform, fmtCoord, RD, WM, LL, CRS_NAMES, crsLabel, ensureCRS, getProj, HOME} from './core.js';
 import {$, h, btn, icon, menu, toast, guard, dialog, field, prompt1, closeMenu} from './ui.js';
@@ -7,6 +8,8 @@ import {renderLayers, closeSide, openStyle, serviceDialog, newLayerDialog, toolP
 import {openTable, closeTable, tableOpen} from './table.js';
 import {setTool, toggleEdit, undo, redo, canUndo, canRedo, clearMeasure, cancelDrawing, dropLastVertex, finishDrawing, deleteFeatures, highlight} from './tools.js';
 import {clearSelections, zoomTo} from './vector.js';
+import {publishMap, publishData, pickPublished, openPublished} from './publish.js';
+import {validId} from './published.js';
 import {TOOLS} from './geoproc.meta.js';
 import {saveProject, newProject, printDialog, readAutosave, loadProject, startAutosave, forget, confirmBox} from './project.js';
 
@@ -20,6 +23,7 @@ top('#m-project', () => [{label: 'New project', icon: 'file-plus', run: newProje
 const addItems = () => [{label: 'Open files', icon: 'folder-open', hint: 'Shapefile, GeoPackage, GeoJSON, KML, GPX, GML, CSV, GeoTIFF', run: pick}, {label: 'New empty layer', icon: 'plus', hint: 'Draw your own points, lines or polygons', run: newLayerDialog}, {label: 'Web service', icon: 'globe', hint: 'WMS, WMTS, WFS or XYZ address', run: () => serviceDialog()}, '-', {head: 'Dutch map layers (PDOK)'}, ...OVERLAYS.map(o => ({label: o.name, icon: 'layers', hint: o.hint, run: () => addService(o)})), '-', {head: 'Load features from the current view'}, ...FEATURES.map(o => ({label: o.name, icon: 'download', run: () => loadWFS(o)}))];
 top('#m-add', addItems); top('#addbtn', addItems); $('#hintopen').onclick = pick;
 top('#m-process', () => TOOLS.map(t => ({label: t.name, icon: 'wrench', hint: t.about, run: () => toolPanel(t.id)})));
+top('#m-publish', () => [{label: 'Publish this map', icon: 'map', hint: 'Its own viewer page, for everyone', run: publishMap}, {label: 'Publish layer as data', icon: 'share-2', hint: 'A fixed address for QGIS and other maps', run: () => publishData(active())}, '-', {label: 'Open a published map', icon: 'folder-open', run: () => pickPublished('map')}, {label: 'Add published data', icon: 'plus', run: () => pickPublished('data')}, '-', {label: 'Maps, data and embed code', icon: 'code', hint: 'Lists, website widget and API', run: () => { open('share.html', '_blank', 'noopener'); }}]);
 top('#m-base', () => { const cur = state.layers.find(l => l.basemap)?.def?.name; return [...BASEMAPS.map(b => ({label: b.name, icon: '', checked: cur === b.name, run: () => setBasemap(b)})), '-', {label: 'No background', icon: '', checked: !cur, run: () => setBasemap(null)}]; });
 
 /* toolbar */
@@ -96,5 +100,5 @@ if (innerWidth < 760) document.body.classList.add('nolayers');
   $('#privchip').hidden = !isPrivate; $('#privchip').onclick = guard(privateDialog);
   const old = isPrivate ? null : await readAutosave();
   if (old?.layers?.length) await loadProject(old).catch(e => console.error(e)); if (!state.layers.length && !isPrivate) await addService(BASEMAPS[0], {basemap: true, opts: {activate: false}});
-  emit('layers'); emit('active'); emit('name'); if (!isPrivate) startAutosave(); on('view', () => state.layers.some(l => !l.basemap) && emit('dirty')); window.webgis = {map, state};
+  emit('layers'); emit('active'); emit('name'); if (!isPrivate) startAutosave(); const op = new URLSearchParams(location.search).get('open'); if (validId(op)) { history.replaceState(null, '', location.pathname); await openPublished(op).catch(e => toast(e.message, 'error')); } on('view', () => state.layers.some(l => !l.basemap) && emit('dirty')); window.webgis = {map, state};
 })();

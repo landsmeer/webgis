@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="nl" data-page="viewer">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https: blob: data:; frame-src 'self'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Kaart</title><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="viewer.css"></head>
+<body>
+<header id="vhead" hidden><h1 id="vtitle"></h1><p id="vdesc"></p></header>
+<main><div id="map" tabindex="0" aria-label="Kaart"></div>
+<div id="left"><div id="vsearch" hidden><input id="vq" type="search" autocomplete="off"><div id="vres" hidden></div></div><details id="vlayers" hidden><summary></summary><ul id="vlist"></ul></details></div>
+<div id="vtools"></div><p id="vhint" role="status"></p>
+<aside id="pop" hidden><button type="button" id="popx"><span class="ic">%x%</span></button><div id="popbody"></div></aside>
+<p id="fatal" role="alert" hidden></p></main>
+<div id="toasts"></div><noscript>Deze kaart werkt alleen met JavaScript.</noscript>
+<script type="module" src="viewer.js"></script></body></html>

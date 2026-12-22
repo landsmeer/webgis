@@ -27,7 +27,7 @@ on('crs', () => { clearMeasure(); highlight(null); });
 /* ---- undo ---- */
 const past = [], future = [];
 export const canUndo = () => past.length, canRedo = () => future.length;
-export function commit(op) { past.push(op); if (past.length > 200) past.shift(); future.length = 0; after(op); }
+export function commit(op) { op.rec.dataDirty = true; past.push(op); if (past.length > 200) past.shift(); future.length = 0; after(op); }
 function after(op) { emit('data', op.rec); emit('history'); emit('dirty'); }
 export function undo() { const o = past.pop(); if (o) { o.undo(); future.push(o); after(o); } }
 export function redo() { const o = future.pop(); if (o) { o.redo(); past.push(o); after(o); } }
