@@ -11,7 +11,14 @@ An online GIS in the browser, in the style of QGIS: https://landsmeer.github.io/
 The map runs in RD New (EPSG:28992) by default.
 
 ## Privacy
-Opened files are processed in the browser and are not uploaded. The current project is kept in that browser only, until you choose Project > New project. Background maps, web layers and place search send the requested area or search text to the service concerned (such as PDOK). Unknown EPSG codes are looked up at epsg.io.
+Opened files are processed in the browser and are not uploaded. The current project is kept in that browser only, without encryption, until you choose Project > New project or 7 days pass without changes. Background maps, web layers and place search send the requested area or search text to the service concerned (such as PDOK). Unknown EPSG codes are looked up at epsg.io.
+
+## Security
+- A content security policy only lets the site run its own code.
+- **Private mode** (Project menu) makes the browser block all contact with other servers and keeps nothing.
+- The kept project is removed after 7 days without changes.
+- Project files from others are checked: they cannot add HTML, styles or addresses that are not https.
+- There is no login or access log. Do not use this site for confidential or personal data without approval from your organisation.
 
 ## Changing the code
 The files in the main folder are built from `src/`. With Node.js installed: `npm install`, then `node build.mjs`. The result appears in `dist/`; copy it to the main folder.
