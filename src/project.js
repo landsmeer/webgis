@@ -4,17 +4,26 @@ import {addVector, ordered} from './vector.js';
 import {addService, BASEMAPS} from './services.js';
 import {download, safe} from './io.js';
 import {h, dialog, field, select, toast, confirmBox, progress} from './ui.js';
-import {colorFor} from './style.js';
+import {isPrivate} from './private.js';
+import {newStyle} from './style.js';
 const gj = new GeoJSON();
 export function serialize() {
   const v = map.getView();
   return {webgis: 1, name: state.name, crs: state.crs, center: v.getCenter(), resolution: v.getResolution(), layers: state.layers.filter(l => l.kind !== 'raster').map(l => ({kind: l.kind, name: l.name, visible: l.visible, opacity: l.opacity, basemap: !!l.basemap, def: l.def, ...(l.kind === 'vector' ? {geom: l.geom, fields: l.fields, style: l.style, filter: l.filter, srcCRS: l.srcCRS, data: gj.writeFeaturesObject(ordered(l), {decimals: getProj(state.crs).getUnits() === 'degrees' ? 9 : 4})} : {})}))};
 }
+/** Styles from a project file end up in CSS, so only plain colours and numbers pass. */
+function safeStyle(x) {
+  const s = JSON.parse(JSON.stringify(x || {})), d = newStyle(), col = (v, f) => /^#[0-9a-f]{6}$/i.test(v) ? v : f, num = (v, f) => Number.isFinite(v) ? v : f;
+  const o = {...d, ...s, color: col(s.color, d.color), stroke: col(s.stroke, d.stroke)};
+  for (const k of ['width', 'lineWidth', 'fill', 'size', 'n']) o[k] = num(s[k], d[k]);
+  o.classes = (Array.isArray(s.classes) ? s.classes : []).map(c => ({...c, color: col(c.color, d.color), label: String(c.label ?? '')}));
+  o.label = {...d.label, ...s.label, color: col(s.label?.color, d.label.color), size: num(s.label?.size, d.label.size)}; return o;
+}
 export async function loadProject(o) {
   [...state.layers].forEach(removeLayer); if (getProj(o.crs)) setProjectCRS(o.crs); state.name = String(o.name || 'Untitled project'); const bad = [];
   for (const l of o.layers || []) {
     try {
-      if (l.kind === 'vector') { const r = await addVector(l.name, gj.readFeatures(l.data), {crs: o.crs, geom: l.geom, fields: l.fields, style: l.style, zoom: false, extra: {filter: l.filter || '', visible: l.visible, opacity: l.opacity}, opts: {top: false, activate: false}}); r.srcCRS = l.srcCRS || o.crs; } else await addService(l.def, {basemap: l.basemap, visible: l.visible, opacity: l.opacity, opts: {top: false, activate: false}}).then(r => { r.name = l.name; });
+      if (l.kind === 'vector') { const r = await addVector(l.name, gj.readFeatures(l.data), {crs: o.crs, geom: l.geom, fields: l.fields, style: safeStyle(l.style), zoom: false, extra: {filter: l.filter || '', visible: l.visible, opacity: l.opacity}, opts: {top: false, activate: false}}); r.srcCRS = l.srcCRS || o.crs; } else await addService(l.def, {basemap: l.basemap, visible: l.visible, opacity: l.opacity, opts: {top: false, activate: false}}).then(r => { r.name = l.name; });
     } catch (e) { console.error(e); bad.push(l.name); }
   }
   if (o.center && isFinite(o.resolution)) { map.getView().setCenter(o.center); map.getView().setResolution(o.resolution); }
@@ -25,12 +34,16 @@ export function saveProject() { download(JSON.stringify(serialize()), safe(state
 const db = () => new Promise((ok, no) => { const r = indexedDB.open('webgis', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const kv = async (mode, f) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('kv', mode), r = f(t.objectStore('kv')); t.oncomplete = () => { d.close(); ok(r.result); }; t.onerror = () => { d.close(); no(t.error); }; }); };
 let timer, ready = false; export const startAutosave = () => { ready = true; };
-const save = async () => { clearTimeout(timer); timer = null; const n = state.layers.reduce((s, l) => s + (l.kind === 'vector' ? l.src.getFeatures().length : 0), 0); try { if (n > 60000) { emit('saved', 'Too large to keep automatically'); return; } await kv('readwrite', s => s.put(serialize(), 'auto')); emit('saved', 'Kept in this browser'); } catch (e) { emit('saved', 'Not kept: browser storage is full or blocked'); } };
+const save = async () => { clearTimeout(timer); timer = null; const n = state.layers.reduce((s, l) => s + (l.kind === 'vector' ? l.src.getFeatures().length : 0), 0); try { if (n > 60000) { emit('saved', 'Too large to keep automatically'); return; } await kv('readwrite', s => s.put({...serialize(), saved: Date.now()}, 'auto')); emit('saved', 'Kept in this browser'); } catch (e) { emit('saved', 'Not kept: browser storage is full or blocked'); } };
 on('dirty', () => { if (!ready) return; clearTimeout(timer); timer = setTimeout(save, 1200); }); addEventListener('visibilitychange', () => { if (document.hidden && timer) save(); });
-export const readAutosave = () => kv('readonly', s => s.get('auto')).catch(() => null);
+const KEEP = 7 * 864e5; // days
+export const forget = () => { ready = false; clearTimeout(timer); timer = null; return kv('readwrite', s => s.delete('auto')).catch(() => null); };
+export async function readAutosave() { const o = await kv('readonly', s => s.get('auto')).catch(() => null); if (o && !(Date.now() - o.saved < KEEP)) { await kv('readwrite', s => s.delete('auto')).catch(() => null); return null; } return o; }
+export {confirmBox};
 export async function newProject() {
   if (state.layers.some(l => !l.basemap) && !await confirmBox('New project', 'Start an empty project? Everything in the current project is removed from this browser. Save the project first if you want to keep it.', 'Start new project')) return;
-  await loadProject({name: 'Untitled project', crs: RD, center: [124000, 495750], resolution: 14, layers: []}); await addService(BASEMAPS[0], {basemap: true, opts: {activate: false}}); emit('active');
+  const was = ready; await forget(); ready = was;
+  await loadProject({name: 'Untitled project', crs: RD, center: [124000, 495750], resolution: 14, layers: []}); if (!isPrivate) await addService(BASEMAPS[0], {basemap: true, opts: {activate: false}}); emit('active');
 }
 
 /* ---------- print layout ---------- */

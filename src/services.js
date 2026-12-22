@@ -11,6 +11,7 @@ import GeoJSON from 'ol/format/GeoJSON.js';
 import {state, map, RD, WM, LL, RD_EXTENT, addLayer, transformExtent, emit} from './core.js';
 import {addVector} from './vector.js';
 import {toast, progress} from './ui.js';
+import {needOnline} from './private.js';
 
 const P = 'https://service.pdok.nl/';
 const KAD = '© <a href="https://www.pdok.nl" target="_blank" rel="noopener">PDOK / Kadaster</a>';
@@ -58,7 +59,13 @@ function pdokSource(d) {
     : new XYZ({...opt, maxZoom: 19, tileUrlFunction: url, tileLoadFunction: load});
 }
 /** Build a layer record from a plain, serialisable definition. */
-export async function addService(def, {basemap = false, opts, visible, opacity, id} = {}) {
+export async function addService(given, {basemap = false, opts, visible, opacity, id} = {}) {
+  needOnline();
+  // Definitions can come from a project file made by someone else. Attribution is shown as HTML, so it is only
+  // ever taken from the built-in list, and addresses must be https.
+  const known = [...BASEMAPS, ...OVERLAYS].find(d => d.type === given.type && (d.type === 'pdok' ? d.layer === given.layer : d.url === given.url && d.layers === given.layers));
+  const def = given.type === 'pdok' ? known : {...given, attr: known?.attr};
+  if (!def || (def.type !== 'pdok' && !/^https:\/\//i.test(def.url))) throw new Error('This layer has no valid address.');
   let ol, rec = {kind: def.type === 'wms' ? 'wms' : 'tile', name: def.name, def, basemap, visible, opacity, id};
   if (def.type === 'pdok') { ol = new TileLayer({source: pdokSource(def)}); rec.rebuild = () => ol.setSource(pdokSource(def)); } else if (def.type === 'xyz') ol = new TileLayer({source: new XYZ({url: def.url, maxZoom: def.max || 19, attributions: def.attr, crossOrigin: 'anonymous'})});
   else if (def.type === 'wms') {
@@ -73,11 +80,13 @@ export async function addService(def, {basemap = false, opts, visible, opacity, 
   return addLayer(rec, opts);
 }
 export async function setBasemap(def) {
+  if (def) needOnline();
   const old = state.layers.find(l => l.basemap), vis = {visible: true, opacity: old?.opacity ?? 1};
   if (old) { const {removeLayer} = await import('./core.js'); removeLayer(old); }
   if (def) await addService(def, {basemap: true, opts: {activate: false}, ...vis});
 }
 async function getText(u) {
+  needOnline();
   let r; try { r = await fetch(u); } catch (e) { throw new Error('The server could not be reached from the browser. Check the address; some servers do not allow use from other websites.'); }
   if (!r.ok) throw new Error(`The server answered with error ${r.status}.`); return r.text();
 }
@@ -113,6 +122,7 @@ export async function loadWFS(d) {
 export async function searchPlace(q) {
   const m = q.trim().match(/^(-?\d+(?:\.\d+)?)[\s,;]+(-?\d+(?:\.\d+)?)$/);
   if (m) { const a = +m[1], b = +m[2]; if (Math.abs(a) <= 90 && Math.abs(b) <= 180) return [{name: `${a}, ${b}`, type: 'Latitude, longitude', c: [b, a]}]; if (a > -7000 && a < 300000 && b > 280000 && b < 640000) return [{name: `${a}, ${b}`, type: 'RD New', c: [a, b], crs: RD}]; }
+  needOnline();
   const r = await fetch('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?rows=8&fl=weergavenaam,type,centroide_ll&q=' + encodeURIComponent(q)); if (!r.ok) throw new Error('Search is not available right now.');
   const T = {adres: 'Address', weg: 'Street', postcode: 'Postcode', woonplaats: 'Town', gemeente: 'Municipality', perceel: 'Parcel', provincie: 'Province', buurt: 'Neighbourhood', wijk: 'District', hectometerpaal: 'Road marker', waterschap: 'Water board', appartementsrecht: 'Apartment right'};
   const S = {adres: 500, perceel: 500, weg: 2000, postcode: 1500, woonplaats: 15000, gemeente: 40000, provincie: 400000, buurt: 8000, wijk: 15000};

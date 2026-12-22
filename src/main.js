@@ -1,3 +1,4 @@
+import {isPrivate, setPrivate} from './private.js';
 import {map, state, on, emit, active, byId, bindView, getScale, scaleToRes, setProjectCRS, zoomExtent, transform, fmtCoord, RD, WM, LL, CRS_NAMES, crsLabel, ensureCRS, getProj, HOME} from './core.js';
 import {$, h, btn, icon, menu, toast, guard, dialog, field, prompt1, closeMenu} from './ui.js';
 import {openFiles} from './io.js';
@@ -7,7 +8,7 @@ import {openTable, closeTable, tableOpen} from './table.js';
 import {setTool, toggleEdit, undo, redo, canUndo, canRedo, clearMeasure, cancelDrawing, dropLastVertex, finishDrawing, deleteFeatures, highlight} from './tools.js';
 import {clearSelections, zoomTo} from './vector.js';
 import {TOOLS} from './geoproc.meta.js';
-import {saveProject, newProject, printDialog, readAutosave, loadProject, startAutosave} from './project.js';
+import {saveProject, newProject, printDialog, readAutosave, loadProject, startAutosave, forget, confirmBox} from './project.js';
 
 const picker = $('#picker'); picker.onchange = guard(async () => { const f = [...picker.files]; picker.value = ''; if (f.length) await openFiles(f); });
 const pick = () => picker.click();
@@ -15,7 +16,7 @@ const vec = () => { const l = active(); if (l?.kind === 'vector') return l; toas
 
 /* top bar */
 const top = (id, items) => { const b = $(id); b.setAttribute('aria-haspopup', 'menu'); b.onclick = () => menu(b, items()); };
-top('#m-project', () => [{label: 'New project', icon: 'file-plus', run: newProject}, {label: 'Open project or files', icon: 'folder-open', key: 'Ctrl O', run: pick}, {label: 'Save project to file', icon: 'save', key: 'Ctrl S', run: saveProject}, {label: 'Rename project', icon: 'pencil', run: async () => { const n = await prompt1('Rename project', 'Name', state.name, 'Rename'); if (n) { state.name = n; emit('name'); emit('dirty'); } }}, '-', {label: 'Print or export map', icon: 'printer', key: 'Ctrl P', run: printDialog}, {label: 'Coordinate system', icon: 'globe', hint: crsLabel(state.crs), run: crsDialog}, '-', {label: 'Keyboard shortcuts', icon: 'keyboard', run: helpDialog}]);
+top('#m-project', () => [{label: 'New project', icon: 'file-plus', run: newProject}, {label: 'Open project or files', icon: 'folder-open', key: 'Ctrl O', run: pick}, {label: 'Save project to file', icon: 'save', key: 'Ctrl S', run: saveProject}, {label: 'Rename project', icon: 'pencil', run: async () => { const n = await prompt1('Rename project', 'Name', state.name, 'Rename'); if (n) { state.name = n; emit('name'); emit('dirty'); } }}, '-', {label: 'Print or export map', icon: 'printer', key: 'Ctrl P', run: printDialog}, {label: 'Coordinate system', icon: 'globe', hint: crsLabel(state.crs), run: crsDialog}, '-', {label: isPrivate ? 'Turn off private mode' : 'Private mode', icon: 'shield', hint: isPrivate ? 'Allows web maps and search again' : 'No contact with other servers, nothing kept', run: privateDialog}, {label: 'Privacy and security', icon: 'info', run: privacyDialog}, {label: 'Keyboard shortcuts', icon: 'keyboard', run: helpDialog}]);
 const addItems = () => [{label: 'Open files', icon: 'folder-open', hint: 'Shapefile, GeoPackage, GeoJSON, KML, GPX, GML, CSV, GeoTIFF', run: pick}, {label: 'New empty layer', icon: 'plus', hint: 'Draw your own points, lines or polygons', run: newLayerDialog}, {label: 'Web service', icon: 'globe', hint: 'WMS, WMTS, WFS or XYZ address', run: () => serviceDialog()}, '-', {head: 'Dutch map layers (PDOK)'}, ...OVERLAYS.map(o => ({label: o.name, icon: 'layers', hint: o.hint, run: () => addService(o)})), '-', {head: 'Load features from the current view'}, ...FEATURES.map(o => ({label: o.name, icon: 'download', run: () => loadWFS(o)}))];
 top('#m-add', addItems); top('#addbtn', addItems); $('#hintopen').onclick = pick;
 top('#m-process', () => TOOLS.map(t => ({label: t.name, icon: 'wrench', hint: t.about, run: () => toolPanel(t.id)})));
@@ -66,6 +67,12 @@ async function crsDialog() {
   const o = [[RD, 'RD New', 'Best for the Netherlands'], [WM, 'Web Mercator', 'Best for the rest of the world'], ['EPSG:25831', 'ETRS89 / UTM 31N', 'Western Europe'], ['EPSG:25832', 'ETRS89 / UTM 32N', 'Central Europe']], c = h('input', {type: 'text', inputmode: 'numeric', placeholder: 'for example 32636'}); let d = o.some(x => x[0] === state.crs) ? state.crs : ''; if (!d) c.value = state.crs.split(':')[1] || '';
   await dialog('Coordinate system of the map', [h('div', {class: 'radios'}, o.map(([v, n, t]) => h('label', {}, h('input', {type: 'radio', name: 'crs', value: v, checked: d === v, onchange: () => { d = v; c.value = ''; }}), h('span', {}, h('b', {}, n), h('small', {}, `${v}. ${t}`))))), field('Another EPSG code', c, 'Unknown codes are looked up at epsg.io.')], {ok: 'Use this system', run: async () => { const code = c.value.trim() ? 'EPSG:' + c.value.trim().replace(/\D/g, '') : d; if (!code) throw new Error('Choose a coordinate system.'); setProjectCRS(await ensureCRS(code)); }});
 }
+async function privateDialog() {
+  const busy = state.layers.some(l => !l.basemap);
+  if (isPrivate) { if (!await confirmBox('Turn off private mode', `Web maps and place search will work again, and the project will be kept in this browser.${busy ? ' The page reloads and the current layers are closed. Export or save them first.' : ''}`, 'Turn off private mode')) return; } else if (!await confirmBox('Turn on private mode', `The browser then blocks all contact with other servers, so there is no background map, web layer or place search. The project is not kept: closing the page clears it.${busy ? ' The page reloads and the current layers are closed. Export or save them first.' : ''}`, 'Turn on private mode')) return;
+  await forget(); setPrivate(!isPrivate); location.reload();
+}
+const privacyDialog = () => dialog('Privacy and security', [h('p', {}, 'Files you open are read in this browser and are not uploaded.'), h('p', {}, isPrivate ? 'Private mode is on. The browser blocks contact with other servers and the project is not kept.' : 'The project is kept in this browser, without encryption, for 7 days after your last change. On a shared computer, choose Project > New project when you finish, or use private mode.'), h('p', {}, 'Outside private mode, background maps, web layers and place search send the map area or search text, and your IP address, to the service concerned, such as PDOK. Unknown EPSG codes are looked up at epsg.io.'), h('p', {}, 'The site itself is hosted by GitHub, which logs the IP address of visitors.'), h('p', {}, 'This site has no login or access log. Do not use it for confidential or personal data without approval from your organisation.')]);
 const helpDialog = () => dialog('Keyboard shortcuts', [h('table', {class: 'keys'}, h('tbody', {}, [['H', 'Pan'], ['Z', 'Zoom to rectangle'], ['F', 'Zoom to all layers'], ['I', 'Identify'], ['S', 'Select'], ['M', 'Measure distance'], ['Shift M', 'Measure area'], ['E', 'Start or stop editing'], ['V', 'Move vertices'], ['Backspace', 'Remove the last point while drawing'], ['Enter', 'Finish drawing'], ['Delete', 'Delete selected features while editing'], ['Ctrl Z, Ctrl Y', 'Undo, redo'], ['F6', 'Attribute table'], ['Ctrl K', 'Search for a place'], ['Esc', 'Cancel, then clear selection']].map(([k, t]) => h('tr', {}, h('th', {}, h('kbd', {}, k)), h('td', {}, t)))))]);
 addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return; const typing = e.target.closest?.('input:not([type=checkbox]):not([type=range]),textarea,select'), k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
@@ -76,7 +83,7 @@ addEventListener('keydown', e => {
 /* place search */
 const q = $('#q'), res = $('#qres'); let qt, qn = 0; const hideQ = () => { res.hidden = true; q.setAttribute('aria-expanded', 'false'); };
 const go = r => { hideQ(); q.value = r.name; const c = transform(r.c, r.crs || LL, state.crs); map.getView().animate({center: c, resolution: scaleToRes(r.scale || 1000), duration: 300}); import('ol/geom/Point.js').then(({default: P}) => { highlight(new P(c)); }); };
-q.oninput = () => { clearTimeout(qt); const s = q.value.trim(); if (s.length < 3) { if (!s) highlight(null); return hideQ(); } qt = setTimeout(async () => { const n = ++qn; let L; try { L = await searchPlace(s); } catch (e) { if (n === qn) { res.replaceChildren(h('p', {class: 'mut'}, 'Search is not available right now.')); res.hidden = false; } return; } if (n !== qn) return; res.replaceChildren(...(L.length ? L.map(r => h('button', {type: 'button', role: 'option', onclick: () => go(r)}, h('span', {}, r.name), h('small', {}, r.type))) : [h('p', {class: 'mut'}, 'Nothing found. Try a Dutch address, town or “x, y” in RD.')])); res.hidden = false; q.setAttribute('aria-expanded', 'true'); }, 260); };
+q.oninput = () => { clearTimeout(qt); const s = q.value.trim(); if (s.length < 3) { if (!s) highlight(null); return hideQ(); } qt = setTimeout(async () => { const n = ++qn; let L; try { L = await searchPlace(s); } catch (e) { if (n === qn) { res.replaceChildren(h('p', {class: 'mut'}, isPrivate ? e.message : 'Search is not available right now.')); res.hidden = false; } return; } if (n !== qn) return; res.replaceChildren(...(L.length ? L.map(r => h('button', {type: 'button', role: 'option', onclick: () => go(r)}, h('span', {}, r.name), h('small', {}, r.type))) : [h('p', {class: 'mut'}, 'Nothing found. Try a Dutch address, town or “x, y” in RD.')])); res.hidden = false; q.setAttribute('aria-expanded', 'true'); }, 260); };
 q.onkeydown = e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); const b = res.querySelector('button'); b && (e.key === 'Enter' ? b.click() : b.focus()); } if (e.key === 'Escape') { hideQ(); q.blur(); } }; res.onkeydown = e => { const s = e.key === 'ArrowDown' ? 'nextElementSibling' : e.key === 'ArrowUp' ? 'previousElementSibling' : null; if (s) { e.preventDefault(); (document.activeElement[s] || q).focus(); } if (e.key === 'Escape') { hideQ(); q.focus(); } }; addEventListener('pointerdown', e => { if (!e.target.closest('#search')) hideQ(); });
 
 /* drop files anywhere */
@@ -86,7 +93,8 @@ let depth = 0; const isF = e => e.dataTransfer?.types?.includes('Files'); addEve
 map.setTarget('map'); bindView(); new ResizeObserver(() => { map.updateSize(); drawFrame(); }).observe($('#mapwrap')); setTool('pan'); emit('crs'); document.fonts?.ready.then(() => map.render());
 if (innerWidth < 760) document.body.classList.add('nolayers');
 (async () => {
-  const old = await readAutosave();
-  if (old?.layers?.length) await loadProject(old).catch(e => console.error(e)); if (!state.layers.length) await addService(BASEMAPS[0], {basemap: true, opts: {activate: false}});
-  emit('layers'); emit('active'); emit('name'); startAutosave(); on('view', () => state.layers.some(l => !l.basemap) && emit('dirty')); window.webgis = {map, state};
+  $('#privchip').hidden = !isPrivate; $('#privchip').onclick = guard(privateDialog);
+  const old = isPrivate ? null : await readAutosave();
+  if (old?.layers?.length) await loadProject(old).catch(e => console.error(e)); if (!state.layers.length && !isPrivate) await addService(BASEMAPS[0], {basemap: true, opts: {activate: false}});
+  emit('layers'); emit('active'); emit('name'); if (!isPrivate) startAutosave(); on('view', () => state.layers.some(l => !l.basemap) && emit('dirty')); window.webgis = {map, state};
 })();

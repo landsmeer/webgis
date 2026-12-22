@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https: blob: data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>WebGIS</title>
 <meta name="description" content="Open, style, edit and export map layers in your browser. Your files stay on your own computer.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -28,7 +30,7 @@
 </main>
 <aside id="side" aria-label="Details" hidden><div class="phead"><div><h2></h2><p id="sidesub"></p></div><button type="button" id="sideclose" class="tb" aria-label="Close panel" title="Close panel"><span class="ic">%x%</span></button></div><div id="sidebody"></div></aside>
 <section id="table" aria-label="Attribute table" hidden></section>
-<footer id="status"><button type="button" id="coordbtn" title="Click to show another coordinate system"><span id="coordcrs"></span> <span id="coord"></span></button><span id="hint"></span><span id="seln"></span><span class="grow"></span><span id="saved"></span><label>Scale <input id="scale" type="text" inputmode="numeric" aria-label="Map scale"></label><button type="button" id="crsbtn" title="Coordinate system of the map"></button></footer>
+<footer id="status"><button type="button" id="coordbtn" title="Click to show another coordinate system"><span id="coordcrs"></span> <span id="coord"></span></button><span id="hint"></span><span id="seln"></span><span class="grow"></span><button type="button" id="privchip" hidden title="No contact with other servers, nothing kept. Click to turn off">Private mode is on</button><span id="saved"></span><label>Scale <input id="scale" type="text" inputmode="numeric" aria-label="Map scale"></label><button type="button" id="crsbtn" title="Coordinate system of the map"></button></footer>
 <div id="toasts"></div><div id="drop"><p>Drop files to add them to the map</p></div>
 <input id="picker" type="file" multiple hidden accept=".zip,.shp,.dbf,.prj,.shx,.cpg,.geojson,.json,.gpkg,.kml,.kmz,.gpx,.gml,.xml,.csv,.tsv,.txt,.tif,.tiff">
 <noscript>This map needs JavaScript to work.</noscript>

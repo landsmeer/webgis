@@ -29,14 +29,15 @@ export async function openFiles(files) {
   try { n = await openBag(bag); } finally { done(); }
   if (n) toast(n === 1 ? 'Layer added.' : `${n} layers added.`);
 }
-async function openBag(bag) {
+async function openBag(bag, depth = 0) {
+  if (depth > 3) throw new Error('This archive has too many archives inside it.');
   let n = 0; const names = [...bag.keys()], errs = [];
   const side = (stem, e) => { const k = names.find(x => x.toLowerCase() === (stem + '.' + e).toLowerCase()); return k && bag.get(k); };
   for (const name of names) {
     if (/(^|\/)(__MACOSX|\.)/.test(name)) continue;
     const e = ext(name), b = bag.get(name);
     try {
-      if (e === 'zip' || e === 'kmz') { const z = unzipSync(b); const inner = new Map(Object.entries(z).filter(([k]) => !k.endsWith('/'))); if (e === 'kmz') for (const k of inner.keys()) if (ext(k) !== 'kml') inner.delete(k); n += await openBag(inner); } else if (e === 'shp') {
+      if (e === 'zip' || e === 'kmz') { let total = 0; const z = unzipSync(b, {filter: f => { total += f.originalSize; if (total > 1e9) throw new Error('This archive unpacks to more than 1 GB, so it was not opened.'); return true; }}); const inner = new Map(Object.entries(z).filter(([k]) => !k.endsWith('/'))); if (e === 'kmz') for (const k of inner.keys()) if (ext(k) !== 'kml') inner.delete(k); n += await openBag(inner, depth + 1); } else if (e === 'shp') {
         const stem = name.slice(0, -4), prj = side(stem, 'prj'), dbf = side(stem, 'dbf'), cpg = side(stem, 'cpg');
         const geoms = parseShp(view(b)), rows = dbf ? parseDbf(view(dbf), cpg ? view(cpg) : undefined) : [];
         const fs = geoms.map((g, i) => { const f = new Feature(rows[i] || {}); if (g) f.setGeometry(gj.readGeometry(g)); return f; });
