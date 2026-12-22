@@ -13,7 +13,7 @@ The map runs in RD New (EPSG:28992) by default.
 ## Publishing maps and data
 - **Publish > Publish this map** puts a map in the `maps` folder. It then has its own page: `viewer.html?map=name`.
 - **Publish > Publish layer as data** puts a layer in the `data` folder, as GeoJSON at `data/name.geojson`, for QGIS and other maps.
-- Publishing goes straight to this repository with a personal GitHub key (fine-grained, only this repository, only Contents). The key stays with the user: in memory, or encrypted with a password on their computer. It must never be put in this repository.
+- Publishing goes straight to this repository with a personal GitHub key (fine-grained, only this repository, only Contents). The key stays with the user: in memory, or encrypted on their computer (with a password, or tied to the browser). It must never be put in this repository.
 - Fields are checked for signs of personal data first. The check cannot recognise everything.
 - `share.html` lists everything that is published, makes embed code for websites and explains the API.
 - Files in `maps` and `data` are public. Deleting a file here takes it offline, but it stays visible in the history of this repository.
