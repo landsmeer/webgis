@@ -1,0 +1,63 @@
+{
+ "webgis": 1,
+ "name": "Landsmeer",
+ "description": "Voorbeeldkaart met open gegevens van PDOK",
+ "lang": "nl",
+ "tools": {
+  "search": true,
+  "legend": true,
+  "popup": true,
+  "measure": true
+ },
+ "crs": "EPSG:28992",
+ "center": [
+  122990,
+  493890
+ ],
+ "resolution": 0.6,
+ "extent": [
+  122600,
+  493640,
+  123380,
+  494140
+ ],
+ "layers": [
+  {
+   "kind": "wms",
+   "name": "Kadastrale kaart",
+   "visible": false,
+   "opacity": 1,
+   "basemap": false,
+   "def": {
+    "type": "wms",
+    "name": "Kadastrale kaart",
+    "url": "https://service.pdok.nl/kadaster/kadastralekaart/wms/v5_0",
+    "layers": "Kadastralekaart"
+   }
+  },
+  {
+   "kind": "wms",
+   "name": "Gebouwen (BAG)",
+   "visible": true,
+   "opacity": 0.8,
+   "basemap": false,
+   "def": {
+    "type": "wms",
+    "name": "Gebouwen (BAG)",
+    "url": "https://service.pdok.nl/lv/bag/wms/v2_0",
+    "layers": "pand"
+   }
+  },
+  {
+   "kind": "tile",
+   "name": "Achtergrondkaart",
+   "visible": true,
+   "opacity": 1,
+   "basemap": true,
+   "def": {
+    "type": "pdok",
+    "layer": "grijs"
+   }
+  }
+ ]
+}
